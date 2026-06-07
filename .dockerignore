@@ -1,0 +1,12 @@
+datasets/
+runs/
+*.pt
+__pycache__/
+.venv/
+venv/
+.git/
+.gitignore
+.dockerignore
+README.md
+train.py
+eval/

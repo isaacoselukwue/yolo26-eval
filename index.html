@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLO26 Inference API</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            500: '#10b981',
+                            600: '#059669',
+                        },
+                        dark: {
+                            800: '#1e293b',
+                            900: '#0f172a',
+                            950: '#020617',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-fade-in {
+            animation: fadeIn 0.4s ease-out forwards;
+        }
+
+        .json-key {
+            color: #38bdf8;
+        }
+
+        .json-string {
+            color: #a3e635;
+        }
+
+        .json-number {
+            color: #f472b6;
+        }
+
+        .json-boolean {
+            color: #fbbf24;
+        }
+    </style>
+</head>
+
+<body class="bg-dark-950 text-gray-100 min-h-screen font-sans selection:bg-brand-500 selection:text-white">
+    <nav class="border-b border-dark-800 bg-dark-900/50 backdrop-blur-md sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <div class="flex items-center gap-3">
+                    <div
+                        class="w-8 h-8 rounded-lg bg-gradient-to-br from-brand-500 to-emerald-700 flex items-center justify-center shadow-lg shadow-brand-500/20">
+                        <i class="ph ph-bounding-box text-white text-xl"></i>
+                    </div>
+                    <span class="font-bold text-xl tracking-tight">YOLO26 <span class="text-gray-400 font-normal">ONNX
+                            API</span></span>
+                </div>
+                <div class="flex items-center gap-4 text-sm font-medium text-gray-400">
+                    <span class="flex items-center gap-2"><i class="ph ph-cpu text-lg"></i> CPU Edge</span>
+                    <span class="flex items-center gap-2"><i class="ph ph-lightning text-lg text-yellow-400"></i>
+                        NMS-Free</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold mb-2">Production Inference Testing</h1>
+            <p class="text-gray-400 max-w-2xl">Upload an image to test the ONNX-exported YOLO26 model. The PyTorch
+                dependency has been stripped, ensuring ultra-low memory footprint and fast execution via ONNXRuntime.
+            </p>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="flex flex-col gap-6">
+                <div id="dropzone"
+                    class="border-2 border-dashed border-dark-800 rounded-2xl bg-dark-900 p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:border-brand-500 hover:bg-dark-800/50 transition-all duration-200 group">
+                    <input type="file" id="fileInput" class="hidden" accept="image/*" />
+                    <div
+                        class="w-16 h-16 rounded-full bg-dark-800 flex items-center justify-center mb-4 group-hover:bg-brand-500/10 group-hover:text-brand-500 transition-colors">
+                        <i class="ph ph-upload-simple text-3xl"></i>
+                    </div>
+                    <h3 class="font-semibold text-lg mb-1">Click to upload</h3>
+                    <p class="text-gray-500 text-sm">or drag and drop an image</p>
+                </div>
+                <div id="previewContainer"
+                    class="relative rounded-2xl overflow-hidden bg-dark-900 border border-dark-800 shadow-xl hidden">
+                    <div id="loadingOverlay"
+                        class="absolute inset-0 bg-dark-950/80 backdrop-blur-sm z-20 flex flex-col items-center justify-center hidden">
+                        <i class="ph ph-spinner animate-spin text-4xl text-brand-500 mb-3"></i>
+                        <span class="font-medium text-brand-500">Running ONNX Graph...</span>
+                    </div>
+                    <img id="sourceImage" class="w-full h-auto block opacity-50" alt="Preview" />
+                    <canvas id="outputCanvas" class="absolute top-0 left-0 w-full h-full z-10"></canvas>
+                </div>
+            </div>
+            <div class="flex flex-col gap-6 h-full">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-dark-900 border border-dark-800 rounded-xl p-4">
+                        <p class="text-gray-500 text-sm mb-1 font-medium">Inference Time</p>
+                        <p class="text-2xl font-bold text-white flex items-baseline gap-1">
+                            <span id="statTime">--</span>
+                            <span class="text-sm text-gray-400 font-normal">ms</span>
+                        </p>
+                    </div>
+                    <div class="bg-dark-900 border border-dark-800 rounded-xl p-4">
+                        <p class="text-gray-500 text-sm mb-1 font-medium">Objects Detected</p>
+                        <p class="text-2xl font-bold text-white flex items-baseline gap-1">
+                            <span id="statCount">--</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="bg-dark-900 border border-dark-800 rounded-xl flex-1 flex flex-col overflow-hidden">
+                    <div class="px-4 py-3 border-b border-dark-800 flex items-center justify-between bg-dark-800/30">
+                        <span class="text-sm font-medium flex items-center gap-2">
+                            <i class="ph ph-code text-brand-500"></i> API Response
+                        </span>
+                        <span class="text-xs text-gray-500 font-mono">application/json</span>
+                    </div>
+                    <div class="p-4 overflow-auto flex-1 font-mono text-sm leading-relaxed" id="jsonViewer">
+                        <span class="text-gray-600">// Upload an image to see the API response payload</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const sourceImage = document.getElementById('sourceImage');
+        const outputCanvas = document.getElementById('outputCanvas');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const statTime = document.getElementById('statTime');
+        const statCount = document.getElementById('statCount');
+        const jsonViewer = document.getElementById('jsonViewer');
+        function syntaxHighlight(json) {
+            if (typeof json != 'string') {
+                json = JSON.stringify(json, undefined, 2);
+            }
+            json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+                let cls = 'json-number';
+                if (/^"/.test(match)) {
+                    if (/:$/.test(match)) {
+                        cls = 'json-key';
+                    } else {
+                        cls = 'json-string';
+                    }
+                } else if (/true|false/.test(match)) {
+                    cls = 'json-boolean';
+                } else if (/null/.test(match)) {
+                    cls = 'json-null';
+                }
+                return '<span class="' + cls + '">' + match + '</span>';
+            });
+        }
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('border-brand-500', 'bg-dark-800/50');
+        });
+
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('border-brand-500', 'bg-dark-800/50');
+        });
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-brand-500', 'bg-dark-800/50');
+            if (e.dataTransfer.files.length) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) {
+                handleFile(e.target.files[0]);
+            }
+        });
+        async function handleFile(file) {
+            if (!file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                sourceImage.src = e.target.result;
+                previewContainer.classList.remove('hidden');
+                sourceImage.onload = () => {
+                    outputCanvas.width = sourceImage.width;
+                    outputCanvas.height = sourceImage.height;
+                    const ctx = outputCanvas.getContext('2d');
+                    ctx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+                    sourceImage.classList.remove('opacity-50');
+                    statTime.innerText = '--';
+                    statCount.innerText = '--';
+                    processImage(file);
+                }
+            };
+            reader.readAsDataURL(file);
+        }
+        async function processImage(file) {
+            loadingOverlay.classList.remove('hidden');
+            sourceImage.classList.add('opacity-50');
+            jsonViewer.innerHTML = '<span class="text-gray-500">Processing...</span>';
+            const formData = new FormData();
+            formData.append('file', file);
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+                if (data.status === 'success') {
+                    statTime.innerText = data.inference_time_ms;
+                    statCount.innerText = data.detections.length;
+                    jsonViewer.innerHTML = `<pre class="m-0">${syntaxHighlight(data)}</pre>`;
+                    jsonViewer.classList.add('animate-fade-in');
+                    drawDetections(data.detections);
+                }
+                else {
+                    jsonViewer.innerHTML = `<span class="text-red-400">Error: ${data.message}</span>`;
+                }
+
+            }
+            catch (error) {
+                console.error("Error:", error);
+                jsonViewer.innerHTML = `<span class="text-yellow-400">Warning: Cannot connect to API backend at /predict. Ensure the FastAPI server is running.</span>`;
+            }
+            finally {
+                loadingOverlay.classList.add('hidden');
+                sourceImage.classList.remove('opacity-50');
+            }
+        }
+
+        function drawDetections(detections) {
+            const ctx = outputCanvas.getContext('2d');
+            ctx.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
+            const rect = sourceImage.getBoundingClientRect();
+            const scaleX = outputCanvas.width / sourceImage.naturalWidth;
+            const scaleY = outputCanvas.height / sourceImage.naturalHeight;
+            detections.forEach(det => {
+                const [x1, y1, x2, y2] = det.box;
+                const width = x2 - x1;
+                const height = y2 - y1;
+                const sx1 = x1 * scaleX;
+                const sy1 = y1 * scaleY;
+                const sWidth = width * scaleX;
+                const sHeight = height * scaleY;
+                ctx.strokeStyle = '#10b981';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.roundRect(sx1, sy1, sWidth, sHeight, 8);
+                ctx.stroke();
+                ctx.fillStyle = '#10b981';
+                const labelText = `${det.class} ${(det.confidence * 100).toFixed(1)}%`;
+                ctx.font = 'bold 14px sans-serif';
+                const textWidth = ctx.measureText(labelText).width;
+                ctx.beginPath();
+                ctx.roundRect(sx1, sy1 - 24, textWidth + 16, 24, [8, 8, 0, 0]);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(labelText, sx1 + 8, sy1 - 7);
+            });
+        }
+    </script>
+</body>
+</html>
